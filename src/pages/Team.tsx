@@ -3,6 +3,11 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Mail, MoreVertical } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { getTeams } from "@/api/team.api";
+import Search from "@/components/Search";
+import { debounce } from "@/utils/utils";
+import { useState } from "react";
 
 const teamMembers = [
   {
@@ -88,13 +93,26 @@ const teamMembers = [
 ];
 
 export default function Team() {
+  const [params, setParams] = useState({
+    search: "",
+    status: "",
+    priority: "",
+    sortBy: "",
+    sortOrder: "",
+  });
+  const { data } = useQuery({
+    queryKey: ["get-teams", ...Object.values(params)],
+    queryFn: () => {
+      return getTeams(params);
+    },
+  });
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Team</h1>
           <p className="text-muted-foreground mt-2">
-            {teamMembers.length} members in your team
+            {(data || []).length} members in your team
           </p>
         </div>
         <Button className="gap-2">
@@ -104,8 +122,22 @@ export default function Team() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {teamMembers.map((member) => (
-          <Card key={member.id} className="shadow-sm hover:shadow-md transition-all">
+        <div className="col-span-full">
+          <Search
+            placeholder="Search by Name, Email or Role"
+            onChange={debounce((val) => {
+              setParams({
+                ...params,
+                search: val.toLowerCase(),
+              });
+            })}
+          />
+        </div>
+        {(data || []).map((member) => (
+          <Card
+            key={member.id}
+            className="shadow-sm hover:shadow-md transition-all"
+          >
             <CardContent className="pt-6">
               <div className="flex items-start justify-between mb-4">
                 <Avatar className={`h-14 w-14 ${member.avatar}`}>
@@ -138,7 +170,10 @@ export default function Team() {
                       {member.projects}
                     </span>
                   </div>
-                  <Badge variant="outline" className="bg-green-100 text-green-700 border-green-200">
+                  <Badge
+                    variant="outline"
+                    className="bg-green-100 text-green-700 border-green-200"
+                  >
                     {member.status}
                   </Badge>
                 </div>
@@ -146,6 +181,11 @@ export default function Team() {
             </CardContent>
           </Card>
         ))}
+        <span className="block w-full font-semibold text-base" >
+          {
+          data?.length == 0 ? 'No results found' : null
+        }
+        </span>
       </div>
     </div>
   );

@@ -1,7 +1,21 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Plus, MoreVertical, Calendar, Users } from "lucide-react";
+import {
+  Plus,
+  MoreVertical,
+  Calendar,
+  Users,
+  Filter,
+  ArrowDownNarrowWide,
+} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { getProjects } from "@/api/project.api";
+import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { ProjectStatus, ProjetcPriority } from "@/types";
+import { debounce } from "@/utils/utils";
+import Search from "@/components/Search";
 
 const projects = [
   {
@@ -68,17 +82,33 @@ const projects = [
 
 const statusColors = {
   "In Progress": "bg-primary/10 text-primary border-primary/20",
-  "Planning": "bg-accent/10 text-accent border-accent/20",
-  "Review": "bg-green-100 text-green-700 border-green-200",
+  Planning: "bg-accent/10 text-accent border-accent/20",
+  Review: "bg-green-100 text-green-700 border-green-200",
 };
 
 const priorityColors = {
-  "High": "bg-red-100 text-red-700 border-red-200",
-  "Medium": "bg-yellow-100 text-yellow-700 border-yellow-200",
-  "Low": "bg-gray-100 text-gray-700 border-gray-200",
+  High: "bg-red-100 text-red-700 border-red-200",
+  Medium: "bg-yellow-100 text-yellow-700 border-yellow-200",
+  Low: "bg-gray-100 text-gray-700 border-gray-200",
 };
 
+const sortByOptions = ["name", "deadline", "tasks", "priority"];
 export default function Projects() {
+  const navigate = useNavigate();
+  const [params, setParams] = useState({
+    search: "",
+    status: "",
+    priority: "",
+    sortBy: "",
+    sortOrder: "",
+  });
+  const { data } = useQuery({
+    queryKey: ["get-projects", ...Object.values(params)],
+    queryFn: () => {
+      return getProjects(params);
+    },
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -88,15 +118,122 @@ export default function Projects() {
             Manage and track all your team projects
           </p>
         </div>
-        <Button className="gap-2">
-          <Plus className="h-4 w-4" />
-          New Project
-        </Button>
+        <div className="flex items-center gap-3">
+          <Filter />
+          <div className="grid place-items-center">
+            <button
+              onClick={() => {
+                setParams({
+                  ...params,
+                  sortOrder: params.sortOrder == "asc" ? "desc" : "asc",
+                });
+              }}
+            >
+              <ArrowDownNarrowWide
+                className={params.sortOrder == "asc" ? "rotate-180" : ""}
+              />
+            </button>
+          </div>
+          <div className="flex items-center gap-2 border-r pr-4">
+            <select
+              value={params.priority}
+              className="h-10 rounded-lg text-sm  px-3"
+              onChange={(ev) => {
+                setParams({
+                  ...params,
+                  priority: ev.target.value,
+                });
+              }}
+            >
+              <option value="" disabled>
+                Priority
+              </option>
+              {Object.values(ProjetcPriority).map((el) => {
+                return (
+                  <option
+                    value={el}
+                    className={params.priority == el ? "bg-orange-300" : ""}
+                    key={el}
+                  >
+                    {el}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+          <div className="flex items-center gap-2 border-r pr-4">
+            <select
+              value={params.status}
+              className="h-10 rounded-lg text-sm  px-3"
+              onChange={(ev) => {
+                setParams({
+                  ...params,
+                  status: ev.target.value,
+                });
+              }}
+            >
+              <option value={""} disabled>
+                Status
+              </option>
+
+              {Object.values(ProjectStatus).map((el) => {
+                return (
+                  <option
+                    value={el}
+                    className={params.status == el ? "bg-orange-300" : ""}
+                    key={el}
+                  >
+                    {el}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+          <div className="flex items-center rounded-lg overflow-hidden  border-r bg-gray-200">
+            {sortByOptions.map((el) => {
+              return (
+                <button
+                  onClick={() => {
+                    setParams({
+                      ...params,
+                      sortBy: el,
+                    });
+                  }}
+                  value={el}
+                  className={`h-10 px-3 border-r last:border-none border-gray-300 text-center ${
+                    params.sortBy == el ? "bg-primary text-white" : ""
+                  }`}
+                  key={el}
+                >
+                  {el}
+                </button>
+              );
+            })}
+          </div>
+          <Button onClick={() => navigate("/add-project")} className="gap-2">
+            <Plus className="h-4 w-4" />
+            New Project
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {projects.map((project) => (
-          <Card key={project.id} className="shadow-sm hover:shadow-md transition-all">
+        <div className="col-span-full">
+          <Search
+            placeholder="Search by project name or description"
+            onChange={debounce((val) => {
+              setParams({
+                ...params,
+                search: val,
+              });
+            })}
+          />
+        </div>
+        {(data || []).map((project) => (
+          <Card
+            key={project.id}
+            className="shadow-sm hover:shadow-md transition-all"
+          >
             <CardHeader>
               <div className="flex items-start justify-between">
                 <CardTitle className="text-lg">{project.name}</CardTitle>
@@ -110,10 +247,22 @@ export default function Projects() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-2">
-                <Badge variant="outline" className={statusColors[project.status as keyof typeof statusColors]}>
+                <Badge
+                  variant="outline"
+                  className={
+                    statusColors[project.status as keyof typeof statusColors]
+                  }
+                >
                   {project.status}
                 </Badge>
-                <Badge variant="outline" className={priorityColors[project.priority as keyof typeof priorityColors]}>
+                <Badge
+                  variant="outline"
+                  className={
+                    priorityColors[
+                      project.priority as keyof typeof priorityColors
+                    ]
+                  }
+                >
                   {project.priority}
                 </Badge>
               </div>
@@ -129,7 +278,9 @@ export default function Projects() {
                   <div
                     className="bg-primary h-2 rounded-full transition-all"
                     style={{
-                      width: `${(project.tasks.completed / project.tasks.total) * 100}%`,
+                      width: `${
+                        (project.tasks.completed / project.tasks.total) * 100
+                      }%`,
                     }}
                   />
                 </div>
